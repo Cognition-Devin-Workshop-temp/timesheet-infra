@@ -62,6 +62,13 @@ const schemas = {
     hours: Joi.number().positive().max(24).required(),
     description: Joi.string().max(500).allow('', null),
     date: Joi.string().isoDate().required()
+  }),
+  project: Joi.object({
+    name: Joi.string().min(1).max(100).required(),
+    description: Joi.string().max(500).allow('', null),
+    client_id: Joi.string().allow('', null),
+    start_date: Joi.string().isoDate().allow('', null),
+    status: Joi.string().valid('active', 'completed', 'on-hold').default('active')
   })
 };
 
@@ -259,6 +266,97 @@ app.delete('/api/work-entries/:id', authenticate, async (req, res) => {
     res.status(204).send();
   } catch (error) {
     console.error('Delete work entry error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// =============================================================================
+// Project Routes
+// TODO: Frontend Projects page needs to be added to the React SPA in the application repo
+// Expected route: /projects with a table/list view, create/edit modal, and delete confirmation
+// =============================================================================
+
+app.get('/api/projects', authenticate, async (req, res) => {
+  try {
+    const projects = await db.getProjectsByUser(req.user.email);
+    res.json(projects);
+  } catch (error) {
+    console.error('Get projects error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.get('/api/projects/:id', authenticate, async (req, res) => {
+  try {
+    const project = await db.getProjectById(req.params.id);
+    if (!project || project.user_email !== req.user.email) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+    res.json(project);
+  } catch (error) {
+    console.error('Get project error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.post('/api/projects', authenticate, async (req, res) => {
+  try {
+    const { error, value } = schemas.project.validate(req.body);
+    if (error) return res.status(400).json({ error: error.details[0].message });
+
+    // Verify client belongs to user if client_id is provided
+    if (value.client_id) {
+      const client = await db.getClientById(value.client_id);
+      if (!client || client.user_email !== req.user.email) {
+        return res.status(400).json({ error: 'Invalid client' });
+      }
+    }
+
+    const project = await db.createProject({ ...value, user_email: req.user.email });
+    res.status(201).json(project);
+  } catch (error) {
+    console.error('Create project error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.put('/api/projects/:id', authenticate, async (req, res) => {
+  try {
+    const existing = await db.getProjectById(req.params.id);
+    if (!existing || existing.user_email !== req.user.email) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    const { error, value } = schemas.project.validate(req.body);
+    if (error) return res.status(400).json({ error: error.details[0].message });
+
+    // Verify client belongs to user if client_id is provided
+    if (value.client_id) {
+      const client = await db.getClientById(value.client_id);
+      if (!client || client.user_email !== req.user.email) {
+        return res.status(400).json({ error: 'Invalid client' });
+      }
+    }
+
+    const project = await db.updateProject(req.params.id, value);
+    res.json(project);
+  } catch (error) {
+    console.error('Update project error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.delete('/api/projects/:id', authenticate, async (req, res) => {
+  try {
+    const existing = await db.getProjectById(req.params.id);
+    if (!existing || existing.user_email !== req.user.email) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+
+    await db.deleteProject(req.params.id);
+    res.status(204).send();
+  } catch (error) {
+    console.error('Delete project error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
