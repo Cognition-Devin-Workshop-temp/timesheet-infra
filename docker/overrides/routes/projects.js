@@ -9,7 +9,7 @@ const projectSchema = Joi.object({
   description: Joi.string().max(500).allow('', null),
   client_id: Joi.number().integer().allow(null),
   start_date: Joi.string().isoDate().allow('', null),
-  status: Joi.string().valid('active', 'completed', 'on-hold').default('active')
+  status: Joi.string().valid('active', 'completed', 'on-hold')
 });
 
 // Helper to run db queries as promises

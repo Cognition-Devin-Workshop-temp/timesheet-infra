@@ -68,7 +68,7 @@ const schemas = {
     description: Joi.string().max(500).allow('', null),
     client_id: Joi.string().allow('', null),
     start_date: Joi.string().isoDate().allow('', null),
-    status: Joi.string().valid('active', 'completed', 'on-hold').default('active')
+    status: Joi.string().valid('active', 'completed', 'on-hold')
   })
 };
 
