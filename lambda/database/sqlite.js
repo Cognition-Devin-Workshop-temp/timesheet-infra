@@ -61,9 +61,25 @@ async function initializeDatabase() {
         )
       `);
 
+      database.run(`
+        CREATE TABLE IF NOT EXISTS projects (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT,
+          client_id TEXT,
+          start_date DATE,
+          status TEXT DEFAULT 'active',
+          user_email TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+
       database.run(`CREATE INDEX IF NOT EXISTS idx_clients_user_email ON clients (user_email)`);
       database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_client_id ON work_entries (client_id)`);
-      database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_user_email ON work_entries (user_email)`, () => {
+      database.run(`CREATE INDEX IF NOT EXISTS idx_work_entries_user_email ON work_entries (user_email)`);
+      database.run(`CREATE INDEX IF NOT EXISTS idx_projects_user_email ON projects (user_email)`);
+      database.run(`CREATE INDEX IF NOT EXISTS idx_projects_client_id ON projects (client_id)`, () => {
         initialized = true;
         resolve();
       });
@@ -184,6 +200,88 @@ async function deleteClient(id) {
   });
 }
 
+// Projects
+async function getProjectsByUser(userEmail) {
+  await initializeDatabase();
+  return new Promise((resolve, reject) => {
+    getDatabase().all('SELECT * FROM projects WHERE user_email = ?', [userEmail], (err, rows) => {
+      if (err) reject(err);
+      else resolve(rows || []);
+    });
+  });
+}
+
+async function getProjectById(id) {
+  await initializeDatabase();
+  return new Promise((resolve, reject) => {
+    getDatabase().get('SELECT * FROM projects WHERE id = ?', [id], (err, row) => {
+      if (err) reject(err);
+      else resolve(row);
+    });
+  });
+}
+
+async function createProject(data) {
+  await initializeDatabase();
+  const id = generateId();
+  const now = new Date().toISOString();
+  const project = {
+    id,
+    name: data.name,
+    description: data.description || null,
+    client_id: data.client_id || null,
+    start_date: data.start_date || null,
+    status: data.status || 'active',
+    user_email: data.user_email,
+    created_at: now,
+    updated_at: now
+  };
+  
+  return new Promise((resolve, reject) => {
+    getDatabase().run(
+      'INSERT INTO projects (id, name, description, client_id, start_date, status, user_email, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [project.id, project.name, project.description, project.client_id, project.start_date, project.status, project.user_email, project.created_at, project.updated_at],
+      function(err) {
+        if (err) reject(err);
+        else resolve(project);
+      }
+    );
+  });
+}
+
+async function updateProject(id, data) {
+  await initializeDatabase();
+  const updates = [];
+  const values = [];
+  
+  if (data.name !== undefined) { updates.push('name = ?'); values.push(data.name); }
+  if (data.description !== undefined) { updates.push('description = ?'); values.push(data.description); }
+  if (data.client_id !== undefined) { updates.push('client_id = ?'); values.push(data.client_id); }
+  if (data.start_date !== undefined) { updates.push('start_date = ?'); values.push(data.start_date); }
+  if (data.status !== undefined) { updates.push('status = ?'); values.push(data.status); }
+  
+  updates.push('updated_at = ?');
+  values.push(new Date().toISOString());
+  values.push(id);
+  
+  return new Promise((resolve, reject) => {
+    getDatabase().run(`UPDATE projects SET ${updates.join(', ')} WHERE id = ?`, values, function(err) {
+      if (err) reject(err);
+      else getProjectById(id).then(resolve).catch(reject);
+    });
+  });
+}
+
+async function deleteProject(id) {
+  await initializeDatabase();
+  return new Promise((resolve, reject) => {
+    getDatabase().run('DELETE FROM projects WHERE id = ?', [id], function(err) {
+      if (err) reject(err);
+      else resolve();
+    });
+  });
+}
+
 // Work Entries
 async function getWorkEntriesByUser(userEmail) {
   await initializeDatabase();
@@ -282,6 +380,11 @@ module.exports = {
   createClient,
   updateClient,
   deleteClient,
+  getProjectsByUser,
+  getProjectById,
+  createProject,
+  updateProject,
+  deleteProject,
   getWorkEntriesByUser,
   getWorkEntriesByClient,
   getWorkEntryById,

@@ -114,6 +114,30 @@ resource "aws_dynamodb_table" "work_entries" {
   tags = merge(local.tags, { Name = "Work Entries Table" })
 }
 
+resource "aws_dynamodb_table" "projects" {
+  name         = "${var.app_name}-projects"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "id"
+
+  attribute {
+    name = "id"
+    type = "S"
+  }
+
+  attribute {
+    name = "user_email"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "user_email-index"
+    hash_key        = "user_email"
+    projection_type = "ALL"
+  }
+
+  tags = merge(local.tags, { Name = "Projects Table" })
+}
+
 # =============================================================================
 # S3 Bucket for Frontend (Static Website Hosting)
 # =============================================================================
@@ -211,7 +235,9 @@ resource "aws_iam_role_policy" "lambda_dynamodb" {
           aws_dynamodb_table.clients.arn,
           "${aws_dynamodb_table.clients.arn}/index/*",
           aws_dynamodb_table.work_entries.arn,
-          "${aws_dynamodb_table.work_entries.arn}/index/*"
+          "${aws_dynamodb_table.work_entries.arn}/index/*",
+          aws_dynamodb_table.projects.arn,
+          "${aws_dynamodb_table.projects.arn}/index/*"
         ]
       }
     ]
@@ -241,6 +267,7 @@ resource "aws_lambda_function" "api" {
       USERS_TABLE        = aws_dynamodb_table.users.name
       CLIENTS_TABLE      = aws_dynamodb_table.clients.name
       WORK_ENTRIES_TABLE = aws_dynamodb_table.work_entries.name
+      PROJECTS_TABLE     = aws_dynamodb_table.projects.name
       FRONTEND_URL       = aws_s3_bucket_website_configuration.frontend.website_endpoint
     }
   }

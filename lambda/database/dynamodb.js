@@ -16,7 +16,8 @@ const docClient = DynamoDBDocumentClient.from(client);
 const TABLES = {
   users: process.env.USERS_TABLE || 'client-timesheet-app-users',
   clients: process.env.CLIENTS_TABLE || 'client-timesheet-app-clients',
-  workEntries: process.env.WORK_ENTRIES_TABLE || 'client-timesheet-app-work-entries'
+  workEntries: process.env.WORK_ENTRIES_TABLE || 'client-timesheet-app-work-entries',
+  projects: process.env.PROJECTS_TABLE || 'client-timesheet-app-projects'
 };
 
 // Users
@@ -126,6 +127,93 @@ async function deleteClient(id) {
   }
 }
 
+// Projects
+async function getProjectsByUser(userEmail) {
+  const result = await docClient.send(new QueryCommand({
+    TableName: TABLES.projects,
+    IndexName: 'user_email-index',
+    KeyConditionExpression: 'user_email = :email',
+    ExpressionAttributeValues: { ':email': userEmail }
+  }));
+  return result.Items || [];
+}
+
+async function getProjectById(id) {
+  const result = await docClient.send(new GetCommand({
+    TableName: TABLES.projects,
+    Key: { id }
+  }));
+  return result.Item;
+}
+
+async function createProject(data) {
+  const project = {
+    id: uuidv4(),
+    name: data.name,
+    description: data.description || null,
+    client_id: data.client_id || null,
+    start_date: data.start_date || null,
+    status: data.status || 'active',
+    user_email: data.user_email,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  await docClient.send(new PutCommand({
+    TableName: TABLES.projects,
+    Item: project
+  }));
+  return project;
+}
+
+async function updateProject(id, data) {
+  const updateExpressions = [];
+  const expressionAttributeNames = {};
+  const expressionAttributeValues = {};
+
+  if (data.name !== undefined) {
+    updateExpressions.push('#name = :name');
+    expressionAttributeNames['#name'] = 'name';
+    expressionAttributeValues[':name'] = data.name;
+  }
+  if (data.description !== undefined) {
+    updateExpressions.push('description = :description');
+    expressionAttributeValues[':description'] = data.description;
+  }
+  if (data.client_id !== undefined) {
+    updateExpressions.push('client_id = :client_id');
+    expressionAttributeValues[':client_id'] = data.client_id;
+  }
+  if (data.start_date !== undefined) {
+    updateExpressions.push('start_date = :start_date');
+    expressionAttributeValues[':start_date'] = data.start_date;
+  }
+  if (data.status !== undefined) {
+    updateExpressions.push('#status = :status');
+    expressionAttributeNames['#status'] = 'status';
+    expressionAttributeValues[':status'] = data.status;
+  }
+
+  updateExpressions.push('updated_at = :updated_at');
+  expressionAttributeValues[':updated_at'] = new Date().toISOString();
+
+  const result = await docClient.send(new UpdateCommand({
+    TableName: TABLES.projects,
+    Key: { id },
+    UpdateExpression: 'SET ' + updateExpressions.join(', '),
+    ExpressionAttributeNames: Object.keys(expressionAttributeNames).length > 0 ? expressionAttributeNames : undefined,
+    ExpressionAttributeValues: expressionAttributeValues,
+    ReturnValues: 'ALL_NEW'
+  }));
+  return result.Attributes;
+}
+
+async function deleteProject(id) {
+  await docClient.send(new DeleteCommand({
+    TableName: TABLES.projects,
+    Key: { id }
+  }));
+}
+
 // Work Entries
 async function getWorkEntriesByUser(userEmail) {
   const result = await docClient.send(new QueryCommand({
@@ -223,6 +311,11 @@ module.exports = {
   createClient,
   updateClient,
   deleteClient,
+  getProjectsByUser,
+  getProjectById,
+  createProject,
+  updateProject,
+  deleteProject,
   getWorkEntriesByUser,
   getWorkEntriesByClient,
   getWorkEntryById,
