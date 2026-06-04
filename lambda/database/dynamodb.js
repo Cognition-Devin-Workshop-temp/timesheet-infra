@@ -115,15 +115,24 @@ async function updateClient(id, data) {
 }
 
 async function deleteClient(id) {
+  // Delete associated work entries first to avoid orphaned records
+  const entries = await getWorkEntriesByClient(id);
+  const errors = [];
+  for (const entry of entries) {
+    try {
+      await deleteWorkEntry(entry.id);
+    } catch (err) {
+      errors.push({ entryId: entry.id, error: err });
+    }
+  }
+  if (errors.length > 0) {
+    throw new Error(`Failed to delete ${errors.length} work entries for client ${id}: ${errors.map(e => e.entryId).join(', ')}`);
+  }
+  // Delete the client only after all work entries are removed
   await docClient.send(new DeleteCommand({
     TableName: TABLES.clients,
     Key: { id }
   }));
-  // Also delete associated work entries
-  const entries = await getWorkEntriesByClient(id);
-  for (const entry of entries) {
-    await deleteWorkEntry(entry.id);
-  }
 }
 
 // Work Entries
